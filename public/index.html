@@ -22,13 +22,13 @@
   dt { color: #6fd6f5 } dd { color: #eee }
   #keys, #priv { padding: 10px 16px 0; color: #9a9ba3 }
   button { font: inherit; margin: 18px 16px; padding: 10px 20px; background: #ffe08a; color: #111; border: 0; cursor: pointer }
-  #go { position: sticky; bottom: 16px }
   button:hover { background: #fff } button:disabled { background: #44454c; color: #bbb; cursor: wait }
   button:focus-visible { outline: 2px solid #6fd6f5; outline-offset: 3px }
   #msg { padding: 0 16px 16px; color: #ff9db0 } #msg:empty { display: none }
   #bar { position: fixed; display: none; gap: 8px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)) }
   #bar button { margin: 0; min-height: 44px; padding: 0 16px; background: rgba(5,5,6,.85); color: #fff; border: 1px solid #d8d8dc }
   @media (pointer: coarse) { #bar { display: flex } #keys { display: none } }
+  @media (max-height: 480px) { #intro > div { display: flex; flex-direction: column } h1 { order: -2 } #go { order: -1; align-self: start; margin-bottom: 0 } }
   @media (max-width: 480px) { dl { grid-template-columns: 1fr; gap: 2px } dd { margin-bottom: 9px } }
 </style>
 </head>
