@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Instrumento musical tocado no ar: a câmera vê suas mãos, a pinça cria cordas e os dedos tocam.">
+<meta name="theme-color" content="#0a0b0f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230a0b0f'/><path d='M4 12 28 6M4 19l24-6M4 26l24-6' stroke='%23ffe08a' stroke-width='2.5'/></svg>">
+<title>Cordas no ar</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100%; background: #0a0b0f; overflow: hidden; overscroll-behavior: none }
+  body { font: 14px/1.6 Consolas, Menlo, monospace; color: #cfd0d4 }
+  #stage { position: fixed; inset: 0; margin: auto; display: block; touch-action: none }
+  video { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none }
+  #intro { position: fixed; inset: 0; display: flex; overflow: auto;
+    padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)) }
+  [hidden] { display: none !important }
+  #intro > div { margin: auto; width: min(540px, 100%); background: #050506; border: 1px solid #d8d8dc }
+  h1 { font-size: 15px; font-weight: 400; color: #fff; padding: 9px 16px; border-bottom: 1px solid #d8d8dc }
+  dl { padding: 18px 16px 4px; display: grid; grid-template-columns: auto 1fr; gap: 9px 18px }
+  dt { color: #6fd6f5 } dd { color: #eee }
+  #keys, #priv { padding: 10px 16px 0; color: #9a9ba3 }
+  button { font: inherit; margin: 18px 16px; padding: 10px 20px; background: #ffe08a; color: #111; border: 0; cursor: pointer }
+  #go { position: sticky; bottom: 16px }
+  button:hover { background: #fff } button:disabled { background: #44454c; color: #bbb; cursor: wait }
+  button:focus-visible { outline: 2px solid #6fd6f5; outline-offset: 3px }
+  #msg { padding: 0 16px 16px; color: #ff9db0 } #msg:empty { display: none }
+  #bar { position: fixed; display: none; gap: 8px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)) }
+  #bar button { margin: 0; min-height: 44px; padding: 0 16px; background: rgba(5,5,6,.85); color: #fff; border: 1px solid #d8d8dc }
+  @media (pointer: coarse) { #bar { display: flex } #keys { display: none } }
+  @media (max-width: 480px) { dl { grid-template-columns: 1fr; gap: 2px } dd { margin-bottom: 9px } }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="intro"><div>
+  <h1>cordas no ar</h1>
+  <dl>
+    <dt>pinça com as duas mãos</dt><dd>cria uma corda; solte e ela fica no ar</dd>
+    <dt>dedo cruza a corda</dt><dd>toca; mais rápido = mais forte e brilhante</dd>
+    <dt>pinça na ponta</dt><dd>estica a corda: longa = grave, curta = aguda</dd>
+    <dt>junte as pontas e solte</dt><dd>apaga a corda</dd>
+    <dt>encoste as palmas</dt><dd>reinicia: apaga todas as cordas</dd>
+  </dl>
+  <p id="keys">Teclas: Backspace apaga a última, C limpa tudo, F tela cheia.</p>
+  <p id="priv">A imagem da câmera é processada só no seu aparelho e não é enviada para lugar nenhum. No celular, apoie-o em pé ou deitado, com as duas mãos no quadro.</p>
+  <button id="go">Ligar câmera e som</button>
+  <p id="msg" role="alert"></p>
+</div></div>
+<div id="bar" hidden><button id="clear">Limpar</button><button id="full">Tela cheia</button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
