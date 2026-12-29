@@ -3,7 +3,8 @@ import { createAudio } from './audio.js';
 import { HandTracker } from './hands.js';
 import { StringField } from './strings.js';
 import { Painter } from './draw.js';
-import { NOTES } from './music.js';
+import { NOTES, setScale } from './music.js';
+import { settings, initSettings } from './settings.js';
 
 const LONG_SIDE = 1138; // lado maior do palco em unidades virtuais; o outro segue a proporção da câmera
 const $ = (id) => document.getElementById(id);
@@ -12,11 +13,11 @@ const clip = new URLSearchParams(location.search).get('video'); // ?video=arquiv
 
 const painter = new Painter($('stage'));
 const tracker = new HandTracker();
-const stats = { fps: 0, ms: 0 };
+const stats = { fps: 0, ms: 0, fx: '' };
 let W = LONG_SIDE, H = 640, audio, landmarker;
 
 // O modelo trabalha com recortes de ~200 px: enviar o quadro inteiro só gasta GPU.
-const DETECT_SIDE = 480;
+let detectSide = 480;
 const small = document.createElement('canvas'), smallCtx = small.getContext('2d', { alpha: false });
 function detect() {
   smallCtx.drawImage(video, 0, 0, small.width, small.height);
@@ -71,7 +72,9 @@ go.onclick = async () => {
     await openSource();
     fit();
     if (!landmarker) { go.textContent = 'Carregando o rastreador de mãos (22 MB na primeira vez)…'; await loadModel(); }
-    intro.hidden = true; $('bar').hidden = false;
+    intro.hidden = true; $('bar').hidden = false; startedAt = performance.now();
+    applySound();
+    navigator.serviceWorker?.ready.then((r) => r.active.postMessage('guardar-modelo')).catch(() => {});
     keepAwake();
     requestAnimationFrame(loop);
   } catch (e) {
@@ -90,7 +93,7 @@ function fit() {
     strings.resize(w, w / W, h / H); W = w; H = h;
   }
   painter.resize(W, H);
-  const sw = Math.round(W * DETECT_SIDE / LONG_SIDE), sh = Math.round(H * DETECT_SIDE / LONG_SIDE);
+  const sw = Math.round(W * detectSide / LONG_SIDE), sh = Math.round(H * detectSide / LONG_SIDE);
   if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
 }
 addEventListener('resize', fit); video.addEventListener('resize', fit);
@@ -111,6 +114,7 @@ function track(now) {
     for (const s of strings.list) painter.burst({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, NOTES[s.note].color, 1);
   }
   strings.update(tracker.hands, events, now, tracker.joined);
+  gestureEffects();
 
   const seen = tracker.hands.filter((h) => h.visible);
   if (seen.length && now - lastTip > 550) {
@@ -128,6 +132,7 @@ function loop(now) {
     fresh = false;
     if (lastFrame) stats.avg = (stats.avg ?? 33) * 0.92 + (now - lastFrame) * 0.08;
     stats.fps = Math.round(1000 / (stats.avg ?? 33)); lastFrame = now;
+    autoLight(now);
     track(now);
   }
   painter.frame({ video, mirror: !clip, hands: tracker.hands, strings: strings.list, stats, now, dt: Math.min(0.05, (now - prev) / 1000) });
@@ -135,12 +140,58 @@ function loop(now) {
 }
 
 addEventListener('keydown', (e) => {
-  if (!intro.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!intro.hidden || e.target.closest('#panel') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === 'backspace') strings.remove(strings.list.at(-1));
   else if (k === 'c') strings.clear();
   else if (k === 'f') toggleFullscreen();
+  else if (k === 'a') togglePanel();
 });
+
+// ---- ajustes
+function applySound() {
+  audio.setTimbre(settings.timbre);
+  audio.setBeat(settings.beat, settings.bpm, settings.snap);
+  audio.setDrone(settings.drone);
+}
+function setLight(on) {
+  if (painter.light === on) return;
+  painter.light = on; detectSide = on ? 320 : 480; fit();
+}
+setScale(settings.scale); setLight(settings.light === 'on');
+initSettings({
+  onChange(key) {
+    if (key === 'scale') { setScale(settings.scale); strings.rescale(performance.now()); }
+    else if (key === 'light') { setLight(settings.light === 'on'); startedAt = performance.now(); }
+    else if (key !== 'gestures') applySound();
+  },
+  onTuning: (key) => strings.setTuning(key, H, performance.now()),
+});
+function togglePanel() {
+  $('panel').hidden = !$('panel').hidden;
+  $('settings').setAttribute('aria-expanded', String(!$('panel').hidden));
+}
+$('settings').onclick = togglePanel;
+
+// No automático, entra no modo leve se o aparelho não acompanha a câmera; não volta sozinho para não ficar oscilando.
+let startedAt = 0;
+function autoLight(now) {
+  if (settings.light !== 'auto' || painter.light || now - startedAt < 6000 || stats.fps >= 18) return;
+  setLight(true); painter.log('leave', `slow device, ${stats.fps} fps`, 'light mode on');
+}
+
+// Mão aberta inclinada abre o eco; punho fechado abafa.
+let echo = 0, muted = false;
+function gestureEffects() {
+  const seen = settings.gestures ? tracker.hands.filter((h) => h.visible) : [];
+  const target = Math.max(0, ...seen.map((h) => Math.min(1, Math.max(0, (h.tilt - 30) / 40))));
+  echo += (target - echo) * 0.12;
+  if (echo < 0.01) echo = 0;
+  audio.setEcho(echo);
+  const mute = seen.some((h) => h.fist);
+  if (mute !== muted) { muted = mute; audio.setMute(mute); }
+  stats.fx = muted ? 'mute' : echo > 0.05 ? `echo ${Math.round(echo * 100)}%` : '';
+}
 
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -152,7 +203,17 @@ $('full').hidden = !document.fullscreenEnabled; // iPhone não oferece tela chei
 
 const keepAwake = () => navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('visibilitychange', () => { // ao voltar de outro app, o celular deixa tudo pausado
-  if (document.hidden || !intro.hidden) return;
+  if (!intro.hidden) return;
+  if (document.hidden) { audio.ctx.suspend(); return; }
   audio.ctx.resume(); video.play().catch(() => {}); keepAwake();
 });
 
+
+// ---- instalar como app
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('install').hidden = false; });
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = async () => { await installPrompt?.prompt(); installPrompt = null; $('install').hidden = true; };
+const isIOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('iosInstall').hidden = !isIOS || navigator.standalone === true;
+navigator.serviceWorker?.register('sw.js').catch((e) => console.warn('sem uso offline', e));

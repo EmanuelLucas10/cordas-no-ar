@@ -7,7 +7,8 @@ const PORT = Number(process.env.PORT) || 5188;
 const URL_ = `http://localhost:${PORT}`;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.mp4': 'video/mp4',
+  '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
 const openBrowser = () => process.argv.includes('--open') && exec(`start "" "${URL_}"`);
 

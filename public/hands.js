@@ -36,7 +36,7 @@ export class HandTracker {
     for (const d of dets) {
       let h = matched.get(d);
       if (!h) {
-        h = { id: this.nextId++, pts: d.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0 })), prev: null, pinching: false, openFrames: 0, muteUntil: 0 };
+        h = { id: this.nextId++, pts: d.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0 })), prev: null, pinching: false, fist: false, tilt: 0, openFrames: 0, muteUntil: 0 };
         this.hands.push(h); events.push({ type: 'new', hand: h });
       } else {
         const gap = now - h.seen;
@@ -49,7 +49,8 @@ export class HandTracker {
       const p = h.pts, size = Math.max(dist(p[0], p[9]), 1.6 * dist(p[5], p[17]));
       h.size = size; h.gap = dist(p[4], p[8]) / size;
       h.pinch = { x: (p[4].x + p[8].x) / 2, y: (p[4].y + p[8].y) / 2 };
-      if (!h.pinching && h.gap < PINCH_ON) {
+      this.readPose(h, events);
+      if (!h.pinching && !h.fist && h.gap < PINCH_ON) {
         h.pinching = true; h.openFrames = 0; events.push({ type: 'pinch', hand: h });
       } else if (h.pinching) {
         h.openFrames = h.gap > PINCH_OFF ? h.openFrames + 1 : 0;
@@ -67,6 +68,23 @@ export class HandTracker {
     }
     if (this.palmsTouch(now)) events.push({ type: 'palms' });
     return events;
+  }
+
+  // Punho: pontas dos dedos mais perto do pulso que as juntas. Exige 3 quadros, pois um dedilhado passa por ali.
+  readPose(h, events) {
+    const p = h.pts, far = (i) => dist(p[i], p[0]), tips = [8, 12, 16, 20];
+    const curled = tips.every((i) => far(i) < far(i - 2)) && far(8) < far(5) && far(12) < far(9);
+    h.poseFrames = curled === h.fist || h.held ? 0 : (h.poseFrames ?? 0) + 1;
+    if (h.poseFrames >= 3) {
+      h.fist = curled; h.poseFrames = 0;
+      events.push({ type: curled ? 'fist' : 'unfist', hand: h });
+      if (curled && h.pinching) { h.pinching = false; events.push({ type: 'release', hand: h }); }
+    }
+    // inclinação só vale com a mão aberta e calma; tocando, ela fica como estava
+    const open = tips.every((i) => far(i) > 1.15 * far(i - 2));
+    if (open && Math.hypot(p[9].vx, p[9].vy) < 450) {
+      h.tilt = Math.atan2(Math.abs(p[9].x - p[0].x), p[0].y - p[9].y) * 180 / Math.PI;
+    }
   }
 
   // Palmas juntas: pulso, base e ponta do dedo médio das duas mãos próximos, com os dedos esticados.

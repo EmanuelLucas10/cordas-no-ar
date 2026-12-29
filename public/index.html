@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Instrumento musical tocado no ar: a câmera vê suas mãos, a pinça cria cordas e os dedos tocam.">
 <meta name="theme-color" content="#0a0b0f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230a0b0f'/><path d='M4 12 28 6M4 19l24-6M4 26l24-6' stroke='%23ffe08a' stroke-width='2.5'/></svg>">
 <title>Cordas no ar</title>
 <style>
+  :root { color-scheme: dark }
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100%; background: #0a0b0f; overflow: hidden; overscroll-behavior: none }
   body { font: 14px/1.6 Consolas, Menlo, monospace; color: #cfd0d4 }
@@ -25,9 +28,20 @@
   button:hover { background: #fff } button:disabled { background: #44454c; color: #bbb; cursor: wait }
   button:focus-visible { outline: 2px solid #6fd6f5; outline-offset: 3px }
   #msg { padding: 0 16px 16px; color: #ff9db0 } #msg:empty { display: none }
-  #bar { position: fixed; display: none; gap: 8px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)) }
+  #bar { position: fixed; display: flex; z-index: 1; gap: 8px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)) }
   #bar button { margin: 0; min-height: 44px; padding: 0 16px; background: rgba(5,5,6,.85); color: #fff; border: 1px solid #d8d8dc }
-  @media (pointer: coarse) { #bar { display: flex } #keys { display: none } }
+  #panel { position: fixed; z-index: 1; width: min(310px, calc(100vw - 20px)); overflow: auto; overscroll-behavior: contain;
+    top: calc(max(10px, env(safe-area-inset-top)) + 52px); left: max(10px, env(safe-area-inset-left));
+    max-height: calc(100dvh - 52px - 20px - env(safe-area-inset-bottom)); background: rgba(5,5,6,.93); border: 1px solid #d8d8dc; padding: 6px 14px 14px }
+  #panel label, #panel .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; color: #eee }
+  #panel select { font: inherit; width: 170px; height: 34px; background: #17181d; color: #fff; border: 1px solid #77787f; padding: 0 8px }
+  #panel input[type=range] { width: 170px; accent-color: #ffe08a } #panel input[type=checkbox] { width: 20px; height: 20px; accent-color: #ffe08a }
+  #panel h2 { font-size: 14px; font-weight: 400; color: #ffdf80; margin-top: 8px } #bpmOut { color: #ffdf80 }
+  #panel :disabled { opacity: .4 } #panel select:focus-visible, #panel input:focus-visible { outline: 2px solid #6fd6f5; outline-offset: 2px }
+  #tunings { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 }
+  #panel button { margin: 0; min-height: 40px; padding: 0 12px; background: #17181d; color: #fff; border: 1px solid #77787f }
+  #panel button:hover, #bar button:hover { background: #34353c } #install { width: 100%; margin-top: 8px !important } #iosInstall { color: #9a9ba3; padding-top: 8px }
+  @media (pointer: coarse) { #keys { display: none } }
   @media (max-height: 480px) { #intro > div { display: flex; flex-direction: column } h1 { order: -2 } #go { order: -1; align-self: start; margin-bottom: 0 } }
   @media (max-width: 480px) { dl { grid-template-columns: 1fr; gap: 2px } dd { margin-bottom: 9px } }
 </style>
@@ -43,13 +57,32 @@
     <dt>pinça na ponta</dt><dd>estica a corda: longa = grave, curta = aguda</dd>
     <dt>junte as pontas e solte</dt><dd>apaga a corda</dd>
     <dt>encoste as palmas</dt><dd>reinicia: apaga todas as cordas</dd>
+    <dt>incline a mão aberta</dt><dd>abre o eco</dd>
+    <dt>feche o punho</dt><dd>abafa o som enquanto estiver fechado</dd>
   </dl>
-  <p id="keys">Teclas: Backspace apaga a última, C limpa tudo, F tela cheia.</p>
+  <p id="keys">Teclas: Backspace apaga a última, C limpa tudo, F tela cheia, A ajustes.</p>
   <p id="priv">A imagem da câmera é processada só no seu aparelho e não é enviada para lugar nenhum. No celular, apoie-o em pé ou deitado, com as duas mãos no quadro.</p>
   <button id="go">Ligar câmera e som</button>
   <p id="msg" role="alert"></p>
 </div></div>
-<div id="bar" hidden><button id="clear">Limpar</button><button id="full">Tela cheia</button></div>
+<div id="panel" hidden>
+  <h2>Som</h2>
+  <label>Escala <select id="scale"></select></label>
+  <label>Timbre <select id="timbre"></select></label>
+  <label>Efeitos por gesto <input id="gestures" type="checkbox"></label>
+  <h2>Montar cordas</h2>
+  <div id="tunings"></div>
+  <h2>Acompanhamento</h2>
+  <label>Batida <select id="beat"></select></label>
+  <label><span>Andamento <span id="bpmOut"></span></span> <input id="bpm" type="range" min="60" max="140" step="2"></label>
+  <label>Ajustar toques ao ritmo <input id="snap" type="checkbox"></label>
+  <label>Nota contínua <input id="drone" type="checkbox"></label>
+  <h2>Aparelho</h2>
+  <label>Modo leve <select id="light"><option value="auto">Automático</option><option value="on">Ligado</option><option value="off">Desligado</option></select></label>
+  <button id="install" type="button" hidden>Instalar como app</button>
+  <p id="iosInstall" hidden>Para instalar no iPhone: Compartilhar, depois Adicionar à Tela de Início.</p>
+</div>
+<div id="bar" hidden><button id="settings" aria-expanded="false" aria-controls="panel">Ajustes</button><button id="clear">Limpar</button><button id="full">Tela cheia</button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

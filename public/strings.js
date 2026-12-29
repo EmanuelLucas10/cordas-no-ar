@@ -1,4 +1,4 @@
-import { NOTES, noteForLength } from './music.js';
+import { NOTES, noteForLength, TUNINGS } from './music.js';
 import { TIPS } from './hands.js';
 
 const GRAB = 51, TOO_SHORT = 40; // em unidades do palco
@@ -30,6 +30,8 @@ export class StringField {
         this.clear();
         for (const h of hands) h.spent = true;
       } else if (type === 'new') this.on.log('enter', 'new hand, 21 points', 'follow it');
+      else if (type === 'fist') this.on.log('pinch', 'closed fist', 'mute strings');
+      else if (type === 'unfist') this.on.log('pinch', 'open hand', 'let ring');
       else if (type === 'lost') this.on.log('leave', 'hand left the picture', 'let it go');
     }
 
@@ -44,7 +46,7 @@ export class StringField {
         if (note !== s.note) { s.note = note; this.on.tune(s); }
       }
     }
-    for (const h of hands) this.pluck(h, now);
+    for (const h of hands) { h.held = this.holding(h); this.pluck(h, now); }
   }
 
   grab(hand) {
@@ -58,11 +60,26 @@ export class StringField {
 
   create(h1, h2) {
     if (this.list.length >= MAX_STRINGS) this.remove(this.list[0]);
-    const a = copy(h1.pinch), b = copy(h2.pinch);
-    const s = { id: this.nextId++, a, b, prev: { a: copy(a), b: copy(b) }, hold: { a: h1, b: h2 }, vib: 0, vibAt: 0, playedAt: 0, pos: 0.5, labelAt: 0 };
+    this.add(copy(h1.pinch), copy(h2.pinch), { a: h1, b: h2 });
+    this.on.log('pinch', 'both hands pinch', 'pull a string');
+  }
+
+  add(a, b, hold = { a: null, b: null }, labelAt = 0) {
+    const s = { id: this.nextId++, a, b, prev: { a: copy(a), b: copy(b) }, hold, vib: 0, vibAt: 0, playedAt: 0, pos: 0.5, dir: 1, labelAt };
     s.note = noteForLength(len(s), this.width);
     this.list.push(s);
-    this.on.log('pinch', 'both hands pinch', 'pull a string');
+  }
+
+  // troca tudo por uma afinação pronta
+  setTuning(key, height, now) {
+    this.clear();
+    for (const [a, b] of TUNINGS[key].build(this.width, height)) this.add(a, b, undefined, now + 1500);
+    this.on.log('enter', `${key}, ${this.list.length} strings`, 'ready to play');
+  }
+
+  // a escala mudou: cada corda assume a nota do seu comprimento na escala nova
+  rescale(now) {
+    for (const s of this.list) { s.note = noteForLength(len(s), this.width); s.labelAt = now + 800; this.on.tune(s); }
   }
 
   release(hand, now) {
@@ -93,7 +110,7 @@ export class StringField {
   clear() { for (const s of [...this.list]) this.remove(s); }
 
   pluck(h, now) {
-    if (!h.visible || !h.prev || !h.dt || now < h.muteUntil || this.holding(h)) return;
+    if (!h.visible || !h.prev || !h.dt || h.fist || now < h.muteUntil || this.holding(h)) return;
     for (const s of this.list) {
       let hit = null;
       for (const tip of TIPS) {
